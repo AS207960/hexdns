@@ -55,7 +55,7 @@ spec:
             medium: Memory
       containers:
         - name: kresd
-          image: cznic/knot-resolver:v5.5.1
+          image: cznic/knot-resolver:v5.7.8
           args:
             - "-c"
             - "/etc/knot-resolver/kresd.conf"
@@ -69,7 +69,7 @@ spec:
             - mountPath: "/var/cache"
               name: cache
         - name: kres-cache-gc
-          image: cznic/knot-resolver:v5.5.1
+          image: cznic/knot-resolver:v5.7.8
           command:
             - "/usr/sbin/kres-cache-gc"
             - "-c"
@@ -165,7 +165,7 @@ spec:
             medium: Memory
       containers:
         - name: kresd
-          image: cznic/knot-resolver:v5.5.1
+          image: cznic/knot-resolver:v5.7.8
           args:
             - "-c"
             - "/etc/knot-resolver/kresd.conf"
@@ -179,7 +179,7 @@ spec:
             - mountPath: "/var/cache"
               name: cache
         - name: kres-cache-gc
-          image: cznic/knot-resolver:v5.5.1
+          image: cznic/knot-resolver:v5.7.8
           command:
             - "/usr/sbin/kres-cache-gc"
             - "-c"

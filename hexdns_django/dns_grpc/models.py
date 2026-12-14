@@ -144,6 +144,7 @@ class DNSZone(models.Model):
     def __init__(self, *args, user=None, **kwargs):
         self.user = user
         super().__init__(*args, **kwargs)
+        self._original_active = self.__dict__.get("active")
 
     @property
     def idna_label(self):
@@ -175,6 +176,17 @@ class DNSZone(models.Model):
             urn="urn:as207960:hexdns:zone", super_save=super().save, view_name='edit_zone',
             args=args, kwargs=kwargs
         )
+        if self._original_active is not None and self._original_active != self.active:
+            self.sync_redirect_ingresses()
+        self._original_active = self.active
+
+    def sync_redirect_ingresses(self):
+        # Redirect ingresses (and their certificates) should only exist while the zone is pointed at us
+        for r in self.redirectrecord_set.all():
+            if self.active:
+                r.create_ingress()
+            else:
+                r.delete_ingress()
 
     def delete(self, *args, **kwargs):
         for r in self.redirectrecord_set.all():
@@ -1074,7 +1086,10 @@ class RedirectRecord(DNSZoneRecord):
 
     def save(self, *args, **kwargs):
         tasks.update_fzone.delay(self.zone.id)
-        self.create_ingress()
+        if self.zone.active:
+            self.create_ingress()
+        else:
+            self.delete_ingress()
         return super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
