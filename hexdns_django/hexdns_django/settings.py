@@ -26,7 +26,6 @@ sentry_sdk.init(
     environment=os.getenv("SENTRY_ENVIRONMENT", "dev"),
     release=os.getenv("RELEASE", None),
     integrations=[DjangoIntegration()],
-    send_default_pii=True,
 )
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
