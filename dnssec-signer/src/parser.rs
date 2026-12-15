@@ -406,6 +406,12 @@ impl Parser {
                     code: 17,
                     rdata: parse_rp(tokens)?
                 },
+                // trust-dns validates CAA values (e.g. iodef must be a URL) and fails the whole
+                // zone on a bad one; encode the wire format directly so any value is served as entered
+                RecordType::CAA => RData::Unknown {
+                    code: 257,
+                    rdata: parse_caa(tokens)?
+                },
                 _ => {
                     RData::parse(
                         rtype.to_trust(), tokens, Some(&origin),
@@ -778,6 +784,28 @@ fn parse_rp<'i, I: Iterator<Item = &'i str>>(mut tokens: I) -> ParseResult<NULL>
     let mut enc = BinEncoder::new(&mut out);
     mbox_dname.emit_as_canonical(&mut enc, true)?;
     txt_dname.emit_as_canonical(&mut enc, true)?;
+    Ok(NULL::with(out))
+}
+
+fn parse_caa<'i, I: Iterator<Item = &'i str>>(mut tokens: I) -> ParseResult<NULL> {
+    let flags = tokens
+        .next()
+        .ok_or_else(|| ParseError::from(ParseErrorKind::MissingToken("flags".to_string())))
+        .and_then(|s| s.parse::<u8>().map_err(Into::into))?;
+    let tag = tokens
+        .next()
+        .ok_or_else(|| ParseError::from(ParseErrorKind::MissingToken("tag".to_string())))?;
+    if tag.is_empty() || tag.len() > 255 {
+        return Err(ParseError::from(ParseErrorKind::Msg(format!("Invalid CAA tag length: {}", tag.len()))));
+    }
+    let value = tokens.collect::<Vec<_>>().join(" ");
+
+    // RFC 8659 section 4.1: flags | tag length | tag | value
+    let mut out = Vec::with_capacity(2 + tag.len() + value.len());
+    out.push(flags);
+    out.push(tag.len() as u8);
+    out.extend_from_slice(tag.as_bytes());
+    out.extend_from_slice(value.as_bytes());
     Ok(NULL::with(out))
 }
 
