@@ -8,31 +8,66 @@ use trust_dns_proto::rr::IntoName;
 // RFC 9276
 const ITERATIONS: u16 = 0;
 
-fn key_to_rr<T: openssl::pkey::HasPublic>(k: &openssl::pkey::PKeyRef<T>, sep: bool) -> Result<trust_dns_proto::rr::dnssec::rdata::DNSKEY, String> {
+// trust-dns-proto 0.22 has no named variant for Ed448 (RFC 8080)
+const ALGORITHM_ED448: trust_dns_proto::rr::dnssec::Algorithm = trust_dns_proto::rr::dnssec::Algorithm::Unknown(16);
+
+fn key_algorithm<T: openssl::pkey::HasPublic>(k: &openssl::pkey::PKeyRef<T>) -> Result<trust_dns_proto::rr::dnssec::Algorithm, String> {
     match k.id() {
+        openssl::pkey::Id::EC => {
+            let ec = k.ec_key().map_err(|e| format!("Unable to get EC key: {}", e))?;
+            match ec.group().curve_name() {
+                Some(openssl::nid::Nid::X9_62_PRIME256V1) => Ok(trust_dns_proto::rr::dnssec::Algorithm::ECDSAP256SHA256),
+                Some(openssl::nid::Nid::SECP384R1) => Ok(trust_dns_proto::rr::dnssec::Algorithm::ECDSAP384SHA384),
+                o => Err(format!("Unsupported ECDSA curve: {:?}", o))
+            }
+        },
+        openssl::pkey::Id::ED25519 => Ok(trust_dns_proto::rr::dnssec::Algorithm::ED25519),
+        openssl::pkey::Id::ED448 => Ok(ALGORITHM_ED448),
+        t => Err(format!("Unsupported key type: {:?}", t))
+    }
+}
+
+fn key_to_rr<T: openssl::pkey::HasPublic>(k: &openssl::pkey::PKeyRef<T>, sep: bool) -> Result<trust_dns_proto::rr::dnssec::rdata::DNSKEY, String> {
+    let alg = key_algorithm(k)?;
+    let public_key = match k.id() {
         openssl::pkey::Id::EC => {
             let mut ctx = openssl::bn::BigNumContext::new()
                 .map_err(|e| format!("Unable to create BigNum context: {}", e))?;
-            let ec = k.ec_key().unwrap();
-            let alg = match ec.group().curve_name() {
-                Some(openssl::nid::Nid::X9_62_PRIME256V1) => trust_dns_proto::rr::dnssec::Algorithm::ECDSAP256SHA256,
+            let ec = k.ec_key().map_err(|e| format!("Unable to get EC key: {}", e))?;
+            let public_key = ec.public_key().to_bytes(
+                ec.group(), openssl::ec::PointConversionForm::UNCOMPRESSED, &mut ctx
+            ).map_err(|e| format!("Unable to get public key: {}", e))?;
+            // RFC 6605: X || Y, without the uncompressed point prefix
+            public_key[1..].to_vec()
+        },
+        _ => k.raw_public_key().map_err(|e| format!("Unable to get public key: {}", e))?,
+    };
+    Ok(trust_dns_proto::rr::dnssec::rdata::DNSKEY::new(true, sep, false, alg, public_key))
+}
+
+fn sign_data(key: &openssl::pkey::PKeyRef<openssl::pkey::Private>, tbs: &[u8]) -> Result<Vec<u8>, String> {
+    match key.id() {
+        openssl::pkey::Id::EC => {
+            let ec = key.ec_key().map_err(|e| format!("Unable to get EC key: {}", e))?;
+            let (digest, len) = match ec.group().curve_name() {
+                Some(openssl::nid::Nid::X9_62_PRIME256V1) => (openssl::hash::MessageDigest::sha256(), 32),
+                Some(openssl::nid::Nid::SECP384R1) => (openssl::hash::MessageDigest::sha384(), 48),
                 o => return Err(format!("Unsupported ECDSA curve: {:?}", o))
             };
-            let ksk_public_key = &ec.public_key().to_bytes(
-                ec.group(), openssl::ec::PointConversionForm::UNCOMPRESSED, &mut ctx
-            ).map_err(|e| format!("Unable to get KSK public key: {}", e))?;
-            Ok(trust_dns_proto::rr::dnssec::rdata::DNSKEY::new(
-                true, sep, false, alg,
-                ksk_public_key[1..].to_vec(),
-            ))
+            let hash = openssl::hash::hash(digest, tbs)
+                .map_err(|e| format!("Unable to hash: {}", e))?;
+            let sig = openssl::ecdsa::EcdsaSig::sign(&hash, &ec)
+                .map_err(|e| format!("Unable to sign: {}", e))?;
+            // RFC 6605: r || s, each padded to the curve size
+            let mut sig_bytes = sig.r().to_vec_padded(len).map_err(|e| format!("Unable to encode r: {}", e))?;
+            sig_bytes.extend(sig.s().to_vec_padded(len).map_err(|e| format!("Unable to encode s: {}", e))?);
+            Ok(sig_bytes)
         },
-        openssl::pkey::Id::ED25519 => {
-            let ksk_public_key = k.raw_public_key().map_err(|e| format!("Unable to get KSK public key: {}", e))?;
-            Ok(trust_dns_proto::rr::dnssec::rdata::DNSKEY::new(
-                true, sep, false,
-                trust_dns_proto::rr::dnssec::Algorithm::ED25519,
-                ksk_public_key
-            ))
+        openssl::pkey::Id::ED25519 | openssl::pkey::Id::ED448 => {
+            let mut signer = openssl::sign::Signer::new_without_digest(key)
+                .map_err(|e| format!("Unable to create signer: {}", e))?;
+            signer.sign_oneshot_to_vec(tbs)
+                .map_err(|e| format!("Unable to sign: {}", e))
         },
         t => Err(format!("Unsupported key type: {:?}", t))
     }
@@ -92,11 +127,14 @@ pub fn sign_zone(
     let ksk_key_tags = ksk_rrs.iter()
         .map(|r| r.calculate_key_tag())
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("Unable to calculate ZSK key tag: {}", e))?;
+        .map_err(|e| format!("Unable to calculate KSK key tag: {}", e))?;
     let key_tags = zsk_rrs.iter()
         .map(|r| r.calculate_key_tag())
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("Unable to calculate ZSK key tag: {}", e))?;
+
+    let ksk_algs = ksk.iter().map(|k| key_algorithm(k.deref())).collect::<Result<Vec<_>, _>>()?;
+    let zsk_algs = zsk.iter().map(|k| key_algorithm(k.deref())).collect::<Result<Vec<_>, _>>()?;
 
     let mut dnskey_rset = trust_dns_proto::rr::RecordSet::new(
         &origin, trust_dns_client::rr::RecordType::DNSKEY, new_serial,
@@ -205,28 +243,16 @@ pub fn sign_zone(
     }
     let mut new_rrsigs = vec![];
     for (rr_key, record_set) in &out_zone {
-        let (keys, kts) = if rr_key.record_type == trust_dns_client::rr::RecordType::DNSKEY ||
+        let (keys, kts, algs) = if rr_key.record_type == trust_dns_client::rr::RecordType::DNSKEY ||
           rr_key.record_type == trust_dns_client::rr::RecordType::CDS ||
           rr_key.record_type == trust_dns_client::rr::RecordType::CDNSKEY {
-            (ksk, &ksk_key_tags)
+            (ksk, &ksk_key_tags, &ksk_algs)
         } else {
-            (zsk, &key_tags)
+            (zsk, &key_tags, &zsk_algs)
         };
 
-        for (key, kt) in std::iter::zip(keys, kts) {
-            let alg = match key.id() {
-                openssl::pkey::Id::EC => {
-                    match key.ec_key().unwrap().group().curve_name() {
-                        Some(openssl::nid::Nid::X9_62_PRIME256V1) => trust_dns_proto::rr::dnssec::Algorithm::ECDSAP256SHA256,
-                        _ => unreachable!()
-                    }
-                },
-                openssl::pkey::Id::ED25519 => {
-                    trust_dns_proto::rr::dnssec::Algorithm::ED25519
-                },
-                _ => unreachable!()
-            };
-
+        for ((key, kt), alg) in keys.iter().zip(kts).zip(algs) {
+            let alg = *alg;
             let orig_ttl = record_set.ttl();
             let mut tbs = vec![];
             let mut tbs_bin_encoder = trust_dns_proto::serialize::binary::BinEncoder::with_mode(
@@ -274,35 +300,7 @@ pub fn sign_zone(
                     .map_err(|e| format!("Unable to emit record: {}", e))?;
             }
 
-            let sig_bytes = match key.id() {
-                openssl::pkey::Id::EC => {
-                    let key = key.ec_key().unwrap();
-                    match key.group().curve_name() {
-                        Some(openssl::nid::Nid::X9_62_PRIME256V1) => {
-                            let mut hasher = openssl::hash::Hasher::new(
-                                openssl::hash::MessageDigest::sha256()
-                            ).unwrap();
-                            hasher.update(&tbs).unwrap();
-                            let hash = hasher.finish().unwrap();
-                            let sig = openssl::ecdsa::EcdsaSig::sign(&hash, &key)
-                                .map_err(|e| format!("Unable to sign: {}", e))?;
-                            let r = sig.r().to_vec_padded(32).unwrap();
-                            let s = sig.s().to_vec_padded(32).unwrap();
-                            let mut sig_bytes = vec![];
-                            sig_bytes.extend_from_slice(&r);
-                            sig_bytes.extend_from_slice(&s);
-                            sig_bytes
-                        },
-                        _ => unreachable!()
-                    }
-                },
-                openssl::pkey::Id::ED25519 => {
-                    let mut signer = openssl::sign::Signer::new_without_digest(&key).unwrap();
-                    signer.sign_oneshot_to_vec(&tbs)
-                        .map_err(|e| format!("Unable to sign: {}", e))?
-                }
-                _ => unreachable!()
-            };
+            let sig_bytes = sign_data(key, &tbs)?;
 
             let rrsig = trust_dns_proto::rr::dnssec::rdata::SIG::new(
                 rr_key.record_type,
@@ -433,7 +431,7 @@ fn output_record(record: &trust_dns_proto::rr::Record) -> String {
             trust_dns_proto::rr::record_data::RData::DNSSEC(trust_dns_proto::rr::dnssec::rdata::DNSSECRData::SIG(sig)) => {
                 format!("{} {} {} {} {} {} {} {} {}",
                         encode_type(sig.type_covered()),
-                        sig.algorithm(),
+                        u8::from(sig.algorithm()),
                         sig.num_labels(),
                         sig.original_ttl(),
                         sig.sig_expiration(),

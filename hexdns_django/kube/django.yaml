@@ -25,7 +25,7 @@ data:
   KEYCLOAK_CLIENT_ID: "hexdns"
   DB_HOST: "cockroachdb"
   DB_NAME: "hexdns"
-  DNSSEC_PUBKEY_LOCATIONS: "/pubkey/pubkey.pem;/pubkey/pubkey-ed25519.pem"
+  DNSSEC_PUBKEY_LOCATIONS: "/pubkey/pubkey.pem;/pubkey/pubkey-ed25519.pem;/pubkey/pubkey-p384.pem;/pubkey/pubkey-ed448.pem"
   DNSSEC_SIGNAL_PRIVKEY_LOCATION: "/signal-privkey/privkey.pem"
   DOMAINS_PUBKEY_LOCATION: "/domains-pubkey/pubkey.pem"
   DNSSEC_KEY_LOCATION: "/privkey/privkey.pem"
@@ -73,6 +73,17 @@ data:
   pubkey-ed25519.pem: |
     -----BEGIN PUBLIC KEY-----
     MCowBQYDK2VwAyEAKleria5TLgUAxEz8G9IZZnbuI945LYnxe2PETiB63/0=
+    -----END PUBLIC KEY-----
+  pubkey-p384.pem: |
+    -----BEGIN PUBLIC KEY-----
+    MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE88gviPz5e5XHqZg/VXYqAfNFAZqB8017
+    /qKLeM9Lfdje/EEKamFaoLF48QxFIbJxTOLvykp/oLlTids85P6PqF3Td+KKfQru
+    Z1HrI8Cg3JWZFOzRNx0scalTLpb/2uPS
+    -----END PUBLIC KEY-----
+  pubkey-ed448.pem: |
+    -----BEGIN PUBLIC KEY-----
+    MEMwBQYDK2VxAzoAwWWvUXSh2TBTSBcls9+C73LpVwhwNcgVqP231lSgfvxV18cA
+    Qfkh4xW0yQquzsHt+UJ8HXGHCQwA
     -----END PUBLIC KEY-----
 ---
 apiVersion: v1
@@ -457,6 +468,7 @@ spec:
         app: hexdns
         part: console
     spec:
+      serviceAccountName: hexdns
       volumes:
         - name: knot
           persistentVolumeClaim:
@@ -542,6 +554,7 @@ spec:
             part: validate-ns
             part-type: cronjob
         spec:
+          serviceAccountName: hexdns
           volumes:
             - name: pubkey
               configMap:

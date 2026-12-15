@@ -59,8 +59,8 @@ class DNSZoneViewSet(viewsets.ModelViewSet):
         zone_obj = serializer.save(
             user=self.request.user,
             last_modified=timezone.now(),
-            zsk_private=utils.get_priv_key_bytes(),
-            zsk_private_ed25519=utils.get_priv_key_ed25519_bytes()
+            zsk_private_p384=utils.get_priv_key_p384_bytes(),
+            zsk_private_ed448=utils.get_priv_key_ed448_bytes()
         )
         tasks.add_fzone.delay(zone_obj.id)
 
@@ -116,8 +116,8 @@ class ReverseDNSZoneViewSet(viewsets.ModelViewSet):
         zone_obj = serializer.save(
             user=self.request.user,
             last_modified=timezone.now(),
-            zsk_private=utils.get_priv_key_bytes(),
-            zsk_private_ed25519=utils.get_priv_key_ed25519_bytes(),
+            zsk_private_p384=utils.get_priv_key_p384_bytes(),
+            zsk_private_ed448=utils.get_priv_key_ed448_bytes()
         )
         tasks.add_rzone.delay(zone_obj.id)
 
@@ -154,8 +154,8 @@ class SecondaryDNSZoneViewSet(viewsets.ModelViewSet):
 
         serializer.save(
             user=self.request.user,
-            zsk_private=utils.get_priv_key_bytes(),
-            zsk_private_ed25519=utils.get_priv_key_ed25519_bytes()
+            zsk_private_p384=utils.get_priv_key_p384_bytes(),
+            zsk_private_ed448=utils.get_priv_key_ed448_bytes()
         )
 
     def perform_destroy(self, instance):

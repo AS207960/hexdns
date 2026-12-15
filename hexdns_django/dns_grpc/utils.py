@@ -5,7 +5,7 @@ import publicsuffixlist
 import django_keycloak_auth.clients
 import requests
 from cryptography.hazmat.backends import default_backend
-from cryptography.hazmat.primitives.asymmetric import ec, ed25519
+from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519
 from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from dns_grpc import models, tasks
 from django.conf import settings
@@ -13,8 +13,8 @@ from django.conf import settings
 psl = publicsuffixlist.PublicSuffixList()
 
 
-def get_priv_key_bytes():
-    priv_key = ec.generate_private_key(curve=ec.SECP256R1(), backend=default_backend())
+def get_priv_key_p384_bytes():
+    priv_key = ec.generate_private_key(curve=ec.SECP384R1(), backend=default_backend())
     priv_key_bytes = priv_key.private_bytes(
         encoding=Encoding.PEM,
         format=PrivateFormat.PKCS8,
@@ -23,8 +23,8 @@ def get_priv_key_bytes():
     return priv_key_bytes
 
 
-def get_priv_key_ed25519_bytes():
-    priv_key = ed25519.Ed25519PrivateKey.generate()
+def get_priv_key_ed448_bytes():
+    priv_key = ed448.Ed448PrivateKey.generate()
     priv_key_bytes = priv_key.private_bytes(
         encoding=Encoding.PEM,
         format=PrivateFormat.PKCS8,
@@ -102,22 +102,38 @@ def log_usage(user, extra=0, can_reject=True, off_session=True, redirect_uri=Non
             return "error", 'There was an unexpected error'
 
 
+EC_DNSSEC_ALGORITHMS = {
+    "secp256r1": (13, 32),
+    "secp384r1": (14, 48),
+}
+
+
 def get_dnskeys():
     out = []
     for k in settings.DNSSEC_PUBKEYS:
         if isinstance(k, ec.EllipticCurvePublicKey):
+            if k.curve.name not in EC_DNSSEC_ALGORITHMS:
+                raise ValueError(f"Unsupported DNSSEC curve {k.curve.name}")
+            algorithm, size = EC_DNSSEC_ALGORITHMS[k.curve.name]
             nums = k.public_numbers()
             out.append(dnslib.DNSKEY(
                 flags=257,
                 protocol=3,
-                algorithm=13,
-                key=nums.x.to_bytes(32, byteorder="big") + nums.y.to_bytes(32, byteorder="big"),
+                algorithm=algorithm,
+                key=nums.x.to_bytes(size, byteorder="big") + nums.y.to_bytes(size, byteorder="big"),
             ))
         elif isinstance(k, ed25519.Ed25519PublicKey):
             out.append(dnslib.DNSKEY(
                 flags=257,
                 protocol=3,
                 algorithm=15,
+                key=k.public_bytes_raw()
+            ))
+        elif isinstance(k, ed448.Ed448PublicKey):
+            out.append(dnslib.DNSKEY(
+                flags=257,
+                protocol=3,
+                algorithm=16,
                 key=k.public_bytes_raw()
             ))
         else:

@@ -76,8 +76,8 @@ def create_zone(request):
                         zone_root=zone_root_txt,
                         last_modified=timezone.now(),
                         user=request.user,
-                        zsk_private=utils.get_priv_key_bytes(),
-                        zsk_private_ed25519=utils.get_priv_key_ed25519_bytes(),
+                        zsk_private_p384=utils.get_priv_key_p384_bytes(),
+                        zsk_private_ed448=utils.get_priv_key_ed448_bytes(),
                     )
                     zone_obj.save()
                     zone_obj.setup_initial_records()
@@ -154,8 +154,8 @@ def create_domains_zone(request):
         zone_root=domain_token["domain"],
         last_modified=timezone.now(),
         user=request.user,
-        zsk_private=utils.get_priv_key_bytes(),
-        zsk_private_ed25519=utils.get_priv_key_ed25519_bytes(),
+        zsk_private_p384=utils.get_priv_key_p384_bytes(),
+        zsk_private_ed448=utils.get_priv_key_ed448_bytes(),
         charged=False,
         active=True,
     )

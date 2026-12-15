@@ -41,11 +41,15 @@
                 <code>{{ digest.key_tag }}</code>
                 <b>DS algorithm:</b>
                 {% if digest.algorithm == 13 %}
-                    ECDSA P-256 (<code>13</code>)
+                    ECDSA P-256 - deprecated (<code>13</code>)
+                {% elif digest.algorithm == 14 %}
+                    ECDSA P-384 (<code>14</code>)
                 {% elif digest.algorithm == 15 %}
-                    Ed25519 (<code>15</code>)
+                    Ed25519 - deprecated (<code>15</code>)
+                {% elif digest.algorithm == 16 %}
+                    Ed448 (<code>16</code>)
                 {% else %}
-                    <code>digest.algorithm</code>
+                    <code>{{ digest.algorithm }}</code>
                 {% endif %}
                 <b>DS digest type:</b>
                 {% if digest.digest_type == 2 %}

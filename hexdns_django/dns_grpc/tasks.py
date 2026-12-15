@@ -441,7 +441,7 @@ def add_fzone(zone_id: str):
     if zone_name and pattern.match(zone_name):
         zone_root = dnslib.DNSLabel(zone_name)
         zone_file = generate_fzone(zone)
-        write_zone_file(zone_file, [zone.zsk_private or "", zone.zsk_private_ed25519 or ""], str(zone_root))
+        write_zone_file(zone_file, [zone.zsk_private_p384 or "", zone.zsk_private_ed448 or ""], str(zone_root))
         send_resign_message(zone_root)
         zone.last_resign = timezone.now()
         zone.save()
@@ -463,7 +463,7 @@ def update_fzone(zone_id: str):
     if zone_name and pattern.match(zone_name):
         zone_root = dnslib.DNSLabel(zone_name)
         zone_file = generate_fzone(zone)
-        write_zone_file(zone_file, [zone.zsk_private or "", zone.zsk_private_ed25519 or ""], str(zone_root))
+        write_zone_file(zone_file, [zone.zsk_private_p384 or "", zone.zsk_private_ed448 or ""], str(zone_root))
         send_resign_message(zone_root)
         zone.last_resign = timezone.now()
         zone.save()
@@ -482,7 +482,7 @@ def add_rzone(zone_id: str):
     for network in zone.zone_networks:
         zone_file = generate_rzone(zone, network)
         zone_root = models.network_to_arpa(network)
-        write_zone_file(zone_file, [zone.zsk_private or "", zone.zsk_private_ed25519 or ""], str(zone_root))
+        write_zone_file(zone_file, [zone.zsk_private_p384 or "", zone.zsk_private_ed448 or ""], str(zone_root))
         send_resign_message(zone_root)
         zone.last_resign = timezone.now()
         zone.save()
@@ -502,7 +502,7 @@ def update_rzone(zone_id: str):
     for network in zone.zone_networks:
         zone_file = generate_rzone(zone, network)
         zone_root = models.network_to_arpa(network)
-        write_zone_file(zone_file, [zone.zsk_private or "", zone.zsk_private_ed25519 or ""], str(zone_root))
+        write_zone_file(zone_file, [zone.zsk_private_p384 or "", zone.zsk_private_ed448 or ""], str(zone_root))
         send_resign_message(zone_root)
         zone.last_resign = timezone.now()
         zone.save()
