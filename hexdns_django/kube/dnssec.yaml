@@ -44,7 +44,7 @@ spec:
             - name: "RUST_LOG"
               value: "info"
             - name: "KSK_PATH"
-              value: "/ksk/privkey.pem;/ksk/privkey-ed25519.pem"
+              value: "/ksk/privkey.pem;/ksk/privkey-ed25519.pem;/ksk/privkey-p384.pem;/ksk/privkey-ed448.pem"
           envFrom:
             - configMapRef:
                 name: hexdns-dnssec-conf

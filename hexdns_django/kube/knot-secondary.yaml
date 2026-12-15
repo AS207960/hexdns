@@ -10,16 +10,12 @@ data:
         listen: ::@53
         listen-tls: 0.0.0.0@853
         listen-tls: ::@853
+        listen-quic: 0.0.0.0@853
+        listen-quic: ::@853
         nsid: (nsid)
         key-file: /quic/tls.key
         cert-file: /quic/tls.crt
         rundir: /rundir/
-    
-    xdp:
-        listen: eth0
-        udp: on
-        tcp: off
-        quic: on
 
     database:
         journal-db-mode: asynchronous

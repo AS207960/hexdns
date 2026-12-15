@@ -25,7 +25,7 @@ data:
   KEYCLOAK_CLIENT_ID: "hexdns"
   DB_HOST: "cockroachdb"
   DB_NAME: "hexdns"
-  DNSSEC_PUBKEY_LOCATIONS: "/pubkey/pubkey.pem;/pubkey/pubkey-ed25519.pem;/pubkey/pubkey-p384.pem;/pubkey/pubkey-ed448.pem"
+  DNSSEC_PUBKEY_LOCATIONS: "/pubkey/pubkey-p384.pem;/pubkey/pubkey-ed448.pem"
   DNSSEC_SIGNAL_PRIVKEY_LOCATION: "/signal-privkey/privkey.pem"
   DOMAINS_PUBKEY_LOCATION: "/domains-pubkey/pubkey.pem"
   DNSSEC_KEY_LOCATION: "/privkey/privkey.pem"
